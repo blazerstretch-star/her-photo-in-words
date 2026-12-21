@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Her photo, in words</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#000000">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@900&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;background:#000;color:#E8E2DA;overscroll-behavior:none}
+body{font:15px/1.4 "DM Sans",system-ui,sans-serif;touch-action:none;-webkit-text-size-adjust:100%;overflow:hidden}
+#stage{position:fixed;inset:0}
+#ui{position:fixed;left:0;right:0;bottom:0;display:flex;flex-direction:column;align-items:center;gap:10px;padding:0 16px max(16px,env(safe-area-inset-bottom));pointer-events:none}
+#hint{margin:0;padding:6px 14px;border-radius:999px;background:rgba(0,0,0,.6);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);font:900 16px/1.3 "Playfair Display",Georgia,serif;color:#F3E9DF;transition:opacity .8s}
+#hint.gone{opacity:0}
+#bar{display:flex;gap:8px;pointer-events:auto}
+button{min-width:44px;min-height:44px;padding:0 16px;border:1px solid rgba(255,255,255,.22);border-radius:999px;background:rgba(0,0,0,.45);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#F3E9DF;font:500 15px "DM Sans",system-ui,sans-serif;cursor:pointer}
+button:hover{border-color:rgba(255,255,255,.5)}
+button:focus-visible,input:focus-visible{outline:2px solid #F3E9DF;outline-offset:2px}
+[hidden]{display:none!important}
+/* the lock: nothing of her loads until the password opens it */
+#lock{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:max(24px,env(safe-area-inset-top)) 24px max(24px,env(safe-area-inset-bottom));transition:opacity .6s;touch-action:auto}
+#lock.gone{opacity:0;pointer-events:none}
+#lock form{width:100%;max-width:320px;display:flex;flex-direction:column;gap:12px}
+#lock h1{margin:0 0 4px;font:900 30px/1.1 "Playfair Display",Georgia,serif;letter-spacing:-.01em;color:#F3E9DF;text-wrap:balance}
+#lock label{color:#B9B0A6}
+#lock input{width:100%;height:48px;padding:0 16px;border:1px solid rgba(255,255,255,.25);border-radius:999px;background:#111;color:#F3E9DF;font:500 16px "DM Sans",system-ui,sans-serif}
+#lock button{height:48px}
+#lock button:disabled{opacity:.6;cursor:default}
+#err{min-height:1.4em;margin:0;color:#F2A38A}
+</style>
+</head>
+<body>
+<div id="lock">
+  <form id="open" autocomplete="on">
+    <h1>Her photo, in words</h1>
+    <label for="pw">Enter the password to open it.</label>
+    <input id="pw" name="password" type="password" autocomplete="current-password" required autofocus>
+    <button id="go" type="submit">Open</button>
+    <p id="err" role="alert"></p>
+  </form>
+</div>
+<div id="stage"></div>
+<div id="ui" hidden>
+  <p id="hint">Pinch to zoom in, all the way</p>
+  <div id="bar">
+    <button id="out" aria-label="Zoom out">−</button>
+    <button id="in" aria-label="Zoom in">+</button>
+    <button id="replay">Replay</button>
+  </div>
+</div>
+<script src="words.js"></script>
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+
+  // her photo is stored encrypted (photo.enc, made by tools/encrypt-photo.mjs); the password unlocks it here,
+  // in the browser, and the decrypted photo never leaves this page
+  async function unlock(password) {
+    const res = await fetch('photo.enc', { cache: 'no-store' });
+    if (!res.ok) throw new Error('missing');
+    const buf = new Uint8Array(await res.arrayBuffer());
+    if (new TextDecoder().decode(buf.subarray(0, 4)) !== 'HPW1') throw new Error('format');
+    const rounds = new DataView(buf.buffer, buf.byteOffset).getUint32(4);
+    const salt = buf.subarray(8, 24);
+    const iv = buf.subarray(24, 36);
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password.normalize('NFC')), 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: rounds, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    const photo = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, buf.subarray(36));
+    return URL.createObjectURL(new Blob([photo], { type: 'image/jpeg' }));
+  }
+
+  function start(photoUrl) {
+    if (!matchMedia('(pointer: coarse)').matches) $('hint').textContent = 'Scroll or pinch to zoom in, all the way';
+    $('ui').hidden = false;
+    const p = new WordsPortrait({
+      el: $('stage'),
+      photo: photoUrl,
+      words: 'words-sdf.png',
+      pick: ['Marlboro', 'Fristi'],
+      onInteract: () => setTimeout(() => $('hint').classList.add('gone'), 1500),
+    });
+    window.portrait = p;
+    $('in').addEventListener('click', () => p.zoomIn());
+    $('out').addEventListener('click', () => p.zoomOut());
+    $('replay').addEventListener('click', () => p.replay());
+    addEventListener('keydown', (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === '+' || e.key === '=') p.zoomIn();
+      else if (e.key === '-' || e.key === '_') p.zoomOut();
+      else if (e.key === 'r' || e.key === 'R') p.replay();
+    });
+  }
+
+  $('open').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const pw = $('pw').value;
+    if (!pw) return;
+    $('go').disabled = true;
+    $('go').textContent = 'Opening…';
+    $('err').textContent = '';
+    try {
+      const url = await unlock(pw);
+      $('pw').blur();
+      $('lock').classList.add('gone');
+      setTimeout(() => $('lock').remove(), 700);
+      start(url);
+    } catch (err) {
+      $('err').textContent = err && err.message === 'missing'
+        ? 'The photo could not be loaded. Check your connection and try again.'
+        : 'That’s not the password. Try again.';
+      $('go').disabled = false;
+      $('go').textContent = 'Open';
+      $('pw').select();
+    }
+  });
+
+  // Safari would otherwise zoom the whole page when two fingers land outside the picture
+  document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+}
+</script>
+</body>
+</html>

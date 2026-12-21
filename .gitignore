@@ -1,0 +1,5 @@
+# never commit the unencrypted photo
+*.jpg
+*.jpeg
+*.heic
+.DS_Store
