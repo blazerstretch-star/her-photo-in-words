@@ -22,8 +22,8 @@ button{min-width:44px;min-height:44px;padding:0 16px;border:1px solid rgba(255,2
 button:hover{border-color:rgba(255,255,255,.5)}
 button:focus-visible,input:focus-visible{outline:2px solid #F3E9DF;outline-offset:2px}
 [hidden]{display:none!important}
-/* the lock: nothing of her loads until the password opens it */
-#lock{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:max(24px,env(safe-area-inset-top)) 24px max(24px,env(safe-area-inset-bottom));transition:opacity .6s;touch-action:auto}
+/* the lock: nothing of her loads until the password opens it. It sits above #stage, which would otherwise take every tap */
+#lock{position:fixed;inset:0;z-index:1;display:flex;align-items:center;justify-content:center;padding:max(24px,env(safe-area-inset-top)) 24px max(24px,env(safe-area-inset-bottom));transition:opacity .6s;touch-action:auto}
 #lock.gone{opacity:0;pointer-events:none}
 #lock form{width:100%;max-width:320px;display:flex;flex-direction:column;gap:12px}
 #lock h1{margin:0 0 4px;font:900 30px/1.1 "Playfair Display",Georgia,serif;letter-spacing:-.01em;color:#F3E9DF;text-wrap:balance}
