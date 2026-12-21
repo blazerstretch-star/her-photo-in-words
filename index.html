@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="locked">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -22,13 +22,16 @@ button{min-width:44px;min-height:44px;padding:0 16px;border:1px solid rgba(255,2
 button:hover{border-color:rgba(255,255,255,.5)}
 button:focus-visible,input:focus-visible{outline:2px solid #F3E9DF;outline-offset:2px}
 [hidden]{display:none!important}
-/* the lock: nothing of her loads until the password opens it. It sits above #stage, which would otherwise take every tap */
-#lock{position:fixed;inset:0;z-index:1;display:flex;align-items:center;justify-content:center;padding:max(24px,env(safe-area-inset-top)) 24px max(24px,env(safe-area-inset-bottom));transition:opacity .6s;touch-action:auto}
-#lock.gone{opacity:0;pointer-events:none}
+/* the lock: nothing of her loads until the password opens it. Until then this is a plain page: phones can refuse
+   to bring up the keyboard when the box sits in a fixed, gesture-locked layer or under #stage */
+.locked body{overflow:auto;touch-action:auto}
+.locked #stage{display:none}
+#lock{position:relative;z-index:1;min-height:100%;display:flex;align-items:flex-start;justify-content:center;padding:max(24px,14vh) 24px 24px;transition:opacity .6s}
+#lock.gone{position:fixed;inset:0;opacity:0;pointer-events:none}
 #lock form{width:100%;max-width:320px;display:flex;flex-direction:column;gap:12px}
 #lock h1{margin:0 0 4px;font:900 30px/1.1 "Playfair Display",Georgia,serif;letter-spacing:-.01em;color:#F3E9DF;text-wrap:balance}
 #lock label{color:#B9B0A6}
-#lock input{width:100%;height:48px;padding:0 16px;border:1px solid rgba(255,255,255,.25);border-radius:999px;background:#111;color:#F3E9DF;font:500 16px "DM Sans",system-ui,sans-serif}
+#lock input{width:100%;height:48px;padding:0 16px;border:1px solid rgba(255,255,255,.25);border-radius:999px;background:#111;color:#F3E9DF;font:500 16px "DM Sans",system-ui,sans-serif;-webkit-text-security:disc}
 #lock button{height:48px}
 #lock button:disabled{opacity:.6;cursor:default}
 #err{min-height:1.4em;margin:0;color:#F2A38A}
@@ -36,10 +39,12 @@ button:focus-visible,input:focus-visible{outline:2px solid #F3E9DF;outline-offse
 </head>
 <body>
 <div id="lock">
-  <form id="open" autocomplete="on">
+  <form id="open" autocomplete="off">
     <h1>Her photo, in words</h1>
     <label for="pw">Enter the password to open it.</label>
-    <input id="pw" name="password" type="password" autocomplete="current-password" required autofocus>
+    <!-- masked by CSS rather than type="password": Safari's password AutoFill can hang the keyboard. No autofocus:
+         a box that is already focused gets no keyboard when an iPhone taps it -->
+    <input id="pw" name="phrase" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go">
     <button id="go" type="submit">Open</button>
     <p id="err" role="alert"></p>
   </form>
@@ -52,6 +57,8 @@ button:focus-visible,input:focus-visible{outline:2px solid #F3E9DF;outline-offse
 <script>
 {
   const $ = (id) => document.getElementById(id);
+  const mouse = matchMedia('(hover: hover) and (pointer: fine)').matches;
+  if (mouse) $('pw').focus();
 
   // her photo is stored encrypted (photo.enc, made by tools/encrypt-photo.mjs); the password unlocks it here,
   // in the browser, and the decrypted photo never leaves this page
@@ -80,6 +87,8 @@ button:focus-visible,input:focus-visible{outline:2px solid #F3E9DF;outline-offse
       onInteract: () => setTimeout(() => $('hint').classList.add('gone'), 1500),
     });
     window.portrait = p;
+    // Safari would otherwise zoom the whole page when two fingers land outside the picture
+    document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
     addEventListener('keydown', (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === '+' || e.key === '=') p.zoomIn();
@@ -92,12 +101,14 @@ button:focus-visible,input:focus-visible{outline:2px solid #F3E9DF;outline-offse
     e.preventDefault();
     const pw = $('pw').value;
     if (!pw) return;
+    $('pw').blur(); // so the next tap on a phone always brings the keyboard back
     $('go').disabled = true;
     $('go').textContent = 'Opening…';
     $('err').textContent = '';
     try {
       const url = await unlock(pw);
-      $('pw').blur();
+      scrollTo(0, 0);
+      document.documentElement.classList.remove('locked');
       $('lock').classList.add('gone');
       setTimeout(() => $('lock').remove(), 700);
       start(url);
@@ -107,12 +118,10 @@ button:focus-visible,input:focus-visible{outline:2px solid #F3E9DF;outline-offse
         : 'That’s not the password. Try again.';
       $('go').disabled = false;
       $('go').textContent = 'Open';
-      $('pw').select();
+      $('pw').value = '';
+      if (mouse) $('pw').focus();
     }
   });
-
-  // Safari would otherwise zoom the whole page when two fingers land outside the picture
-  document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
 }
 </script>
 </body>
